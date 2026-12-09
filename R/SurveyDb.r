@@ -193,16 +193,20 @@ loadSurveyResults <- function(
         )
       } else {
         #Adjustments provided
-        adjust <-
-          loadSurveyAdjustments(survey_adj_filename) |>
-          convertColTypes(survey_results)
+        adjust <- loadSurveyAdjustments(survey_adj_filename)
 
-        # Restore additional fields for PRA surveys
         if (survey_start_date >= PraStartDate) {
           survey_raw <- haven::read_spss(survey_result_filename)
 
+          # Convert fishing date before matching records
+          adjust$datefished <- parseDate(adjust$datefished)
+
+          # Restore missing spatial and Halibut length fields
           adjust <- restoreAdjustmentFields(adjust, survey_raw)
         }
+
+        # Convert column types after restoring missing fields
+        adjust <- convertColTypes(adjust, survey_results)
 
         adjust_lic_ids <-
           adjust %>%
@@ -458,9 +462,24 @@ loadPraSurveyResults <- function(
     ) %>%
     intersect(colnames(survey_result))
 
-  survey_result <-
-    survey_result %>%
-    select(strata_col_names, getCatchColNames(survey_result))
+  # survey_result <-
+  #   survey_result %>%
+  #   select(strata_col_names, getCatchColNames(survey_result))
+
+  # Identify all available Halibut length fields
+  halibut_length_cols <- grep(
+    "^halibutlength\\.[0-9]+$",
+    names(survey_result),
+    value = TRUE
+  )
+
+  # Retain survey strata, catch and Halibut length fields
+  survey_result <- survey_result |>
+    select(
+      all_of(strata_col_names),
+      all_of(getCatchColNames(survey_result)),
+      all_of(halibut_length_cols)
+    )
 
   #The number below identifies the maximum total proportion that does not have a Licence ID in the results
   # For example, 0.01 means that if more then 1% of PRA records is missing licence IDs then throw an error.
@@ -626,9 +645,20 @@ loadPraSurveyResults <- function(
   }
 
   #ensure the order of the strata columns, important for column indexing later.
-  survey_result <-
-    survey_result_strata %>%
-    bind_cols(survey_result_catch) %>%
+  # survey_result <-
+  #   survey_result_strata %>%
+  #   bind_cols(survey_result_catch) %>%
+  #   mutate_if(is.labelled, zap_labels)
+
+  # Retain Halibut lengths without replacing missing values
+  survey_result_halibut <- survey_result |>
+    select(all_of(halibut_length_cols)) |>
+    mutate(across(everything(), as.character))
+
+  # Combine survey strata, catch and Halibut length data
+  survey_result <- survey_result_strata |>
+    bind_cols(survey_result_catch) |>
+    bind_cols(survey_result_halibut) |>
     mutate_if(is.labelled, zap_labels)
 
   return(survey_result)
@@ -989,4 +1019,120 @@ restoreAdjustmentFields <- function(adjust, survey_raw) {
   }
 
   return(adjust)
+}
+
+
+#' Prepare Halibut Length Data
+#'
+#' Prepare activity-level Halibut catch and length records
+#' from survey data after exclusions and adjustments.
+#'
+#' @param survey_data Processed survey data with licence information.
+#' @param survey_start_date Start date of the survey reporting month.
+#' @return A data frame containing Halibut catch and length records.
+#' @noRd
+prepareHalibutLengths <- function(survey_data, survey_start_date) {
+  length_cols <- grep(
+    "^halibutlength\\.[0-9]+$",
+    names(survey_data),
+    value = TRUE
+  )
+
+  if (length(length_cols) == 0L) {
+    return(NULL)
+  }
+
+  # Order length columns numerically
+  length_cols <- length_cols[
+    order(as.integer(sub("^halibutlength\\.", "", length_cols)))
+  ]
+
+  # Determine fishing season and survey type
+  fishing_season <- paste(
+    getSurveyYears(survey_start_date),
+    collapse = "-"
+  )
+
+  survey_type <- paste(
+    "iREC",
+    format(survey_start_date, "%B %Y")
+  )
+
+  # Standardize missing lengths
+  halibut_data <- survey_data |>
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::all_of(length_cols),
+        ~ dplyr::na_if(trimws(as.character(.x)), "")
+      )
+    ) |>
+    dplyr::mutate(
+      has_halibut_catch = dplyr::coalesce(halibut_halibut_kept, 0) > 0 |
+        dplyr::coalesce(halibut_halibut_rele, 0) > 0,
+      has_halibut_length = dplyr::if_any(
+        dplyr::all_of(length_cols),
+        ~ !is.na(.x)
+      )
+    ) |>
+    dplyr::filter(
+      has_halibut_catch | has_halibut_length
+    )
+
+  # Identify positive lengths without Halibut catch
+  length_issues <- halibut_data |>
+    dplyr::filter(
+      !has_halibut_catch,
+      dplyr::if_any(
+        dplyr::all_of(length_cols),
+        ~ dplyr::coalesce(
+          suppressWarnings(as.numeric(.x)),
+          0
+        ) >
+          0
+      )
+    )
+
+  if (nrow(length_issues) > 0L) {
+    addLogMessages(
+      "WARNING: {nrow(length_issues)} fishing activities have Halibut lengths but no Halibut catch."
+    )
+
+    for (i in seq_len(nrow(length_issues))) {
+      addLogMessages(
+        "Halibut length inconsistency: surveykey {length_issues$surveykey[i]}, date {length_issues$datefished[i]}, area {length_issues$area[i]}, method {length_issues$method[i]}."
+      )
+    }
+  }
+
+  # Prepare output fields
+  halibut_data <- halibut_data |>
+    dplyr::transmute(
+      FISHING_SEASON = fishing_season,
+      TYPE = survey_type,
+      SURVEYKEY = surveykey,
+      LIC_TYPE_CAT_CODE = lic_type_cat_code,
+      DATEFISHED = datefished,
+      YEAR = lubridate::year(datefished),
+      MONTH = lubridate::month(datefished),
+      DAY = lubridate::day(datefished),
+      AREA = area,
+      METHOD = method,
+      TOTALJUVENILES = juv_effort_days,
+      FISHEDFROMLODGE = dplyr::case_when(
+        lodge == "Yes" ~ 1L,
+        lodge == "No" ~ 2L,
+        TRUE ~ NA_integer_
+      ),
+      FISHEDWITHGUIDE = dplyr::case_when(
+        guided == "Yes" ~ 1L,
+        guided == "No" ~ 2L,
+        TRUE ~ NA_integer_
+      ),
+      HALIBUT_HALIBUT_KEPT = halibut_halibut_kept,
+      HALIBUT_HALIBUT_RELE = halibut_halibut_rele,
+      dplyr::across(dplyr::all_of(length_cols))
+    ) |>
+    dplyr::rename_with(toupper)
+
+  return(halibut_data)
 }
