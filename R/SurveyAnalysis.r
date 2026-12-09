@@ -89,11 +89,7 @@ runSingleMonthAnalysis <- function(
     result_doc,
     "Summary Estimated Catch"
   )
-  addXlWorksheet(
-    result_list$total_variance,
-    result_doc,
-    "Summary Total Variance"
-  )
+
   addXlWorksheet(
     result_list$total_variance,
     result_doc,
@@ -109,7 +105,6 @@ runSingleMonthAnalysis <- function(
     )
   }
 
-  addXlWorksheet(result_list$log, result_doc, "Log")
   addXlWorksheet(result_list$log, result_doc, "Log")
 
   saveWorkbook(
