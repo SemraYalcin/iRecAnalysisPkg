@@ -1,5 +1,3 @@
-
-
 LicenceMonthStart <- 4 #licences start April 1st
 
 AgeCatJuvenile <- "Juvenile (under 16 years)"
@@ -57,12 +55,14 @@ loadExcludeFile <- function(exclude_file_name = NA) {
   }
 
   if (fs::file_exists(exclude_file_name) == FALSE) {
-    addLogMessages("WARNING - exclude file '{exclude_file_name}' does not exist")
+    addLogMessages(
+      "WARNING - exclude file '{exclude_file_name}' does not exist"
+    )
     return(NULL)
   }
 
   exclude_df <- read_csv(exclude_file_name)
-  if ("licence.id" %in%  names(exclude_df)) {
+  if ("licence.id" %in% names(exclude_df)) {
     exclude_df %<>%
       rename(licence_id = licence.id)
   }
@@ -73,9 +73,11 @@ loadExcludeFile <- function(exclude_file_name = NA) {
 
   if (length(found_key_col) == 0) {
     key_col_txt <-
-      stop(glue("No ",
-                str_c("\"", key_col_names, "\"", collapse=" or "),
-                " columns identified in the exclude file"))
+      stop(glue(
+        "No ",
+        str_c("\"", key_col_names, "\"", collapse = " or "),
+        " columns identified in the exclude file"
+      ))
   }
 
   return(exclude_df)
@@ -91,7 +93,7 @@ loadExcludeFile <- function(exclude_file_name = NA) {
 #'
 getLicenceYearStart <- function(survey_start_date) {
   year_range <- getSurveyYears(survey_start_date)
-  return(as_date(paste0(year_range[1], "-", LicenceMonthStart, "-01")))
+  lubridate::as_date(paste0(year_range[1], "-", LicenceMonthStart, "-01"))
 }
 
 #' Get Licence Year Start Date
@@ -122,14 +124,14 @@ getSurveyYears <- function(survey_start_date) {
   month <- as.integer(format(survey_start_date, "%m"))
   year <- as.integer(format(survey_start_date, "%Y"))
 
-  year_range <- c()
+  #year_range <- c()
   #The licence year starts on April 1 of each year, so if after March then the licence year runs into the next year
   if (month >= LicenceMonthStart) {
-    year_range <- c(year, year + 1)
+    year_range <- c(year, year + 1L)
   } else {
-    year_range <- c(year - 1, year)
+    year_range <- c(year - 1L, year)
   }
-  return(year_range)
+  #return(year_range)
 }
 
 #' LOad Survey Results
@@ -147,10 +149,12 @@ getSurveyYears <- function(survey_start_date) {
 #' @importFrom stringr str_length str_to_lower str_sub
 #' @importFrom glue glue
 #'
-loadSurveyResults <- function(survey_result_filename,
-                              survey_start_date,
-                              exclude_lic_filename,
-                              survey_adj_filename) {
+loadSurveyResults <- function(
+  survey_result_filename,
+  survey_start_date,
+  exclude_lic_filename,
+  survey_adj_filename
+) {
   exclude_id <- c()
 
   exclude_lic <- loadExcludeFile(exclude_lic_filename)
@@ -171,17 +175,22 @@ loadSurveyResults <- function(survey_result_filename,
   }
 
   id_col_name <-
-    if_else("surveykey" %in% colnames(survey_results),
-            "surveykey",
-            "licence_id") %>%
+    if_else(
+      "surveykey" %in% colnames(survey_results),
+      "surveykey",
+      "licence_id"
+    ) %>%
     sym()
 
   if (!is.null(survey_adj_filename)) {
-    if (!is.na(survey_adj_filename) &
-       str_length(survey_adj_filename) > 0) {
-
+    if (
+      !is.na(survey_adj_filename) &
+        str_length(survey_adj_filename) > 0
+    ) {
       if (!file_exists(survey_adj_filename)) {
-        addLogMessages("WARNING-The specified adjustment file does not exist: {survey_adj_filename}")
+        addLogMessages(
+          "WARNING-The specified adjustment file does not exist: {survey_adj_filename}"
+        )
       } else {
         #Adjustments provided, so apply...
         adjust <-
@@ -229,7 +238,9 @@ loadEkosSurveyResults <- function(ekos_filename, exclude_lic_id) {
 
   total_ekos_rows <- nrow(ekos_data)
   if (total_ekos_rows == 0) {
-    stop("The Ekos file has no responses, please check the file and contact Ekos for an upated file.")
+    stop(
+      "The Ekos file has no responses, please check the file and contact Ekos for an upated file."
+    )
   }
 
   #remove results that do not have a licence ID, these seem like dumby responses
@@ -237,36 +248,46 @@ loadEkosSurveyResults <- function(ekos_filename, exclude_lic_id) {
     ekos_data %>%
     filter(!is.na(Licence_ID))
 
-  if ( total_ekos_rows > nrow(ekos_data)) {
-    addLogMessages("{total_ekos_rows - nrow(ekos_data)} Ekos result records are missing ",
-                   "licence IDs")
+  if (total_ekos_rows > nrow(ekos_data)) {
+    addLogMessages(
+      "{total_ekos_rows - nrow(ekos_data)} Ekos result records are missing ",
+      "licence IDs"
+    )
 
-    if ((total_ekos_rows - nrow(ekos_data)) > (total_ekos_rows * max_prop_miss_id)) {
-      stop(glue("More then {format(max_prop_miss_id * 100.0, 3)}% ",
-                "of {total_ekos_rows} Ekos result records are missing licence IDs"))
+    if (
+      (total_ekos_rows - nrow(ekos_data)) > (total_ekos_rows * max_prop_miss_id)
+    ) {
+      stop(glue(
+        "More then {format(max_prop_miss_id * 100.0, 3)}% ",
+        "of {total_ekos_rows} Ekos result records are missing licence IDs"
+      ))
     }
   }
 
   ekos_data <-
     ekos_data %>%
-    mutate(Licence_ID = trimws(Licence_ID),
-           DNF_1 = !is.na(DNF_1),
-           First_name = trimws(First_name),
-           Last_name = trimws(Last_name),
-           AMAIL = trimws(AMAIL),
-           REPDAY = as.integer(REPDAY - 1000),
-           REPYEAR = as.integer(REPYEAR)) %>%
-    rename(did_not_fish = DNF_1,
-           licence_id = Licence_ID,
-           first_name = First_name,
-           last_name = Last_name,
-           email = AMAIL,
-           area = REPZONE,
-           method = REPMETHOD,
-           year = REPYEAR,
-           month = REPMONTH,
-           day = REPDAY,
-           effort_days = COMPLETE) %>%
+    mutate(
+      Licence_ID = trimws(Licence_ID),
+      DNF_1 = !is.na(DNF_1),
+      First_name = trimws(First_name),
+      Last_name = trimws(Last_name),
+      AMAIL = trimws(AMAIL),
+      REPDAY = as.integer(REPDAY - 1000),
+      REPYEAR = as.integer(REPYEAR)
+    ) %>%
+    rename(
+      did_not_fish = DNF_1,
+      licence_id = Licence_ID,
+      first_name = First_name,
+      last_name = Last_name,
+      email = AMAIL,
+      area = REPZONE,
+      method = REPMETHOD,
+      year = REPYEAR,
+      month = REPMONTH,
+      day = REPDAY,
+      effort_days = COMPLETE
+    ) %>%
     mutate_at(vars(area, method, month), labelText)
 
   if (!is.null(exclude_lic_id) && length(exclude_lic_id) > 0) {
@@ -274,8 +295,10 @@ loadEkosSurveyResults <- function(ekos_filename, exclude_lic_id) {
       ekos_data %>%
       filter(licence_id %notin% exclude_lic_id)
     if (total_ekos_rows > nrow(ekos_data)) {
-      addLogMessages("Based on excluded licence IDs, {total_ekos_rows - nrow(ekos_data)}",
-                     " Ekos result records were exclude from analysis.")
+      addLogMessages(
+        "Based on excluded licence IDs, {total_ekos_rows - nrow(ekos_data)}",
+        " Ekos result records were exclude from analysis."
+      )
     }
   } else {
     addLogMessages("WARNING - no licences were excluded from the EKOS results")
@@ -285,8 +308,10 @@ loadEkosSurveyResults <- function(ekos_filename, exclude_lic_id) {
     ekos_data %>%
     filter(effort_days == 1 | did_not_fish == TRUE)
 
-  addLogMessages("Total number of incomplete survey responses: ",
-                 "{nrow(ekos_data) - nrow(complete_surveys)}")
+  addLogMessages(
+    "Total number of incomplete survey responses: ",
+    "{nrow(ekos_data) - nrow(complete_surveys)}"
+  )
 
   ekos_data <-
     complete_surveys %>%
@@ -295,48 +320,51 @@ loadEkosSurveyResults <- function(ekos_filename, exclude_lic_id) {
   if ("QLODGE" %in% names(ekos_data)) {
     ekos_data <-
       ekos_data %>%
-      rename(lodge = QLODGE,
-             guided = QGUIDE)
+      rename(lodge = QLODGE, guided = QGUIDE)
 
     ekos_last_catch_col <- which(names(ekos_data) == "REVIEW") - 1
-    ekos_data_catch <- ekos_data[,c(13,16:ekos_last_catch_col)]
+    ekos_data_catch <- ekos_data[, c(13, 16:ekos_last_catch_col)]
 
     later_col <- which(names(ekos_data) %in% c("effort_days", "did_not_fish"))
-    ekos_data_strata <- ekos_data[,c(3:11,14:15,later_col)]
+    ekos_data_strata <- ekos_data[, c(3:11, 14:15, later_col)]
 
     ekos_data_strata <-
       ekos_data_strata %>%
-      mutate(lodge = coalesce(as.character(lodge), UnspecifiedText),
-             guided = coalesce(as.character(guided), UnspecifiedText))
-
+      mutate(
+        lodge = coalesce(as.character(lodge), UnspecifiedText),
+        guided = coalesce(as.character(guided), UnspecifiedText)
+      )
   } else {
     #Past ekos result files do not have the QLODGE or QGUIDE columns
-    ekos_data_catch <- ekos_data[,13:338]
+    ekos_data_catch <- ekos_data[, 13:338]
     ekos_data_strata <-
-      ekos_data[,c(3:11,341:342)] %>%
-      mutate(lodge = UnspecifiedText,
-             guided = UnspecifiedText)
+      ekos_data[, c(3:11, 341:342)] %>%
+      mutate(lodge = UnspecifiedText, guided = UnspecifiedText)
   }
 
   #ensure the order of the strata columns, important for column indexing later.
   ekos_data_strata <-
     ekos_data_strata %>%
-    select(licence_id,
-           first_name,
-           last_name,
-           email,
-           area,
-           method,
-           year,
-           month,
-           day,
-           guided,
-           lodge,
-           did_not_fish,
-           effort_days)
+    select(
+      licence_id,
+      first_name,
+      last_name,
+      email,
+      area,
+      method,
+      year,
+      month,
+      day,
+      guided,
+      lodge,
+      did_not_fish,
+      effort_days
+    )
 
   #extracting all of the columns in the df starting with A
-  ekos_data_catch <- ekos_data_catch[,str_sub(colnames(ekos_data_catch), 1, 1) == "A"]
+  ekos_data_catch <- ekos_data_catch[,
+    str_sub(colnames(ekos_data_catch), 1, 1) == "A"
+  ]
   #Remove the leading "A" from from the catch data fields
   colnames(ekos_data_catch) <-
     str_sub(colnames(ekos_data_catch), 2) %>%
@@ -370,11 +398,11 @@ loadEkosSurveyResults <- function(ekos_filename, exclude_lic_id) {
 #' @importFrom haven read_spss
 #' @importFrom stringr str_replace_all
 #'
-loadPraSurveyResults <- function(survey_result_filename,
-                                 exclude_id,
-                                 strata_col_names) {
-
-
+loadPraSurveyResults <- function(
+  survey_result_filename,
+  exclude_id,
+  strata_col_names
+) {
   #  This commented code is another approach to loading SPSS
   #   survey.importer <- spss.system.file(survey.result.filename)
   #   survey.data <- as.data.set(survey.importer)
@@ -392,7 +420,6 @@ loadPraSurveyResults <- function(survey_result_filename,
   #
   #   survey.result <- data.frame(strata.data, catch.data)
 
-
   #After some trial and error, the below "read_spss" function from
   survey_result <-
     read_spss(survey_result_filename) %>%
@@ -404,7 +431,8 @@ loadPraSurveyResults <- function(survey_result_filename,
     select()
 
   strata_col_names <-
-    c("licence_id",
+    c(
+      "licence_id",
       "surveykey",
       "first_name",
       "last_name",
@@ -419,13 +447,13 @@ loadPraSurveyResults <- function(survey_result_filename,
       "totaljuveniles",
       "checkprawns",
       "checkcrabs",
-      "checkcrabsprawns") %>%
+      "checkcrabsprawns"
+    ) %>%
     intersect(colnames(survey_result))
 
   survey_result <-
     survey_result %>%
-    select(strata_col_names,
-           getCatchColNames(survey_result))
+    select(strata_col_names, getCatchColNames(survey_result))
 
   #The number below identifies the maximum total proportion that does not have a Licence ID in the results
   # For example, 0.01 means that if more then 1% of PRA records is missing licence IDs then throw an error.
@@ -433,7 +461,9 @@ loadPraSurveyResults <- function(survey_result_filename,
 
   total_rows <- nrow(survey_result)
   if (total_rows == 0) {
-    stop("The PRA file has no responses, please check the file and contact PRA for an upated file.")
+    stop(
+      "The PRA file has no responses, please check the file and contact PRA for an upated file."
+    )
   }
 
   key_id <- ""
@@ -457,20 +487,23 @@ loadPraSurveyResults <- function(survey_result_filename,
 
   survey_result <-
     survey_result %>%
-    mutate(area = str_trim(area),
-           method = str_trim(method)) %>%
-    mutate(area = if_else(str_length(area) == 0,
-                          NA_character_,
-                          area),
-           method = if_else(str_length(method) == 0,
-                            NA_character_,
-                            method),
-           didnotfish = validateValueDomain(didnotfish, PraDidFishValid))
+    mutate(area = str_trim(area), method = str_trim(method)) %>%
+    mutate(
+      area = if_else(str_length(area) == 0, NA_character_, area),
+      method = if_else(str_length(method) == 0, NA_character_, method),
+      didnotfish = validateValueDomain(didnotfish, PraDidFishValid)
+    )
 
   if (total_rows > nrow(survey_result)) {
-    addLogMessages("{total_rows - nrow(survey_result)} PRA result records are missing licence IDs or survey keys")
+    addLogMessages(
+      "{total_rows - nrow(survey_result)} PRA result records are missing licence IDs or survey keys"
+    )
     if ((total_rows - nrow(survey_result)) > (total_rows * max.prop.miss.id)) {
-      stop(sprintf("More then %.3f%% of %d PRA result records are missing licence IDs or survey keys\n", max.prop.miss.id * 100.0, total_rows))
+      stop(sprintf(
+        "More then %.3f%% of %d PRA result records are missing licence IDs or survey keys\n",
+        max.prop.miss.id * 100.0,
+        total_rows
+      ))
     }
   }
 
@@ -489,11 +522,15 @@ loadPraSurveyResults <- function(survey_result_filename,
       filter(!!key_id %notin% exclude_id)
 
     if (pre.exclude.total.rows > nrow(survey_result)) {
-      addLogMessages("Based on excluded licence IDs/access keys, ",
-                     "{pre.exclude.total.rows - nrow(survey_result)} PRA result records were exclude from analysis.\n")
+      addLogMessages(
+        "Based on excluded licence IDs/access keys, ",
+        "{pre.exclude.total.rows - nrow(survey_result)} PRA result records were exclude from analysis.\n"
+      )
     }
   } else {
-    addLogMessages("WARNING - no licences were identified for exclusion from the PRA results")
+    addLogMessages(
+      "WARNING - no licences were identified for exclusion from the PRA results"
+    )
   }
 
   #make sure the licence ID is character as the licence file is loaded with character licence ID
@@ -507,8 +544,12 @@ loadPraSurveyResults <- function(survey_result_filename,
 
   survey_result <-
     survey_result %>%
-    mutate(completesurvey = validateValueDomain(str_trim(completesurvey),
-                                                PraCompleteSurveyValid)) %>%
+    mutate(
+      completesurvey = validateValueDomain(
+        str_trim(completesurvey),
+        PraCompleteSurveyValid
+      )
+    ) %>%
     mutate(completesurvey = completesurvey == PraCompleteSurvey)
 
   incomplete_total <-
@@ -517,20 +558,24 @@ loadPraSurveyResults <- function(survey_result_filename,
     count() %>%
     pull()
 
-
-  addLogMessages("Total number of incomplete survey responses: {incomplete_total}\n")
+  addLogMessages(
+    "Total number of incomplete survey responses: {incomplete_total}\n"
+  )
 
   #Reuse the Complete Survey column to use as effort days value
   survey_result <-
     survey_result %>%
     filter(completesurvey == TRUE) %>%
-    rename(lodge = fishedfromlodge,
-           guided = fishedwithguide,
-           juv_effort_days = totaljuveniles) %>%
+    rename(
+      lodge = fishedfromlodge,
+      guided = fishedwithguide,
+      juv_effort_days = totaljuveniles
+    ) %>%
     select(-completesurvey)
 
   strata_col_names <-
-    c("licence_id",
+    c(
+      "licence_id",
       "surveykey",
       "first_name",
       "last_name",
@@ -543,7 +588,8 @@ loadPraSurveyResults <- function(survey_result_filename,
       "guided",
       "checkcrabs",
       "checkprawns",
-      "checkcrabsprawns") %>%
+      "checkcrabsprawns"
+    ) %>%
     intersect(colnames(survey_result))
 
   #Catch columns are all columns that are not stratafication fields
@@ -552,8 +598,8 @@ loadPraSurveyResults <- function(survey_result_filename,
     survey_result %>%
     select(getCatchColNames(survey_result)) %>%
     select(effort_days, everything()) %>%
-    mutate_if(is.integer,coalesce, 0L) %>% #autofill all the empty catch cells with zero
-    mutate_if(is.double,coalesce, 0)
+    mutate_if(is.integer, coalesce, 0L) %>% #autofill all the empty catch cells with zero
+    mutate_if(is.double, coalesce, 0)
 
   factor_to_char_col <-
     c("lodge", "guided", "checkcrabs", "checkprawns", "checkcrabsprawns") %>%
@@ -564,11 +610,12 @@ loadPraSurveyResults <- function(survey_result_filename,
     select(strata_col_names) %>%
     mutate_at(factor_to_char_col, ~ coalesce(labelText(.), UnspecifiedText))
 
-  if("checkcrabsprawns" %in% factor_to_char_col) {
+  if ("checkcrabsprawns" %in% factor_to_char_col) {
     survey_result_strata <-
       survey_result_strata %>%
-      mutate(checkcrabsprawns = str_replace_all(checkcrabsprawns, "rrawn", "prawn"))
-
+      mutate(
+        checkcrabsprawns = str_replace_all(checkcrabsprawns, "rrawn", "prawn")
+      )
   }
 
   #ensure the order of the strata columns, important for column indexing later.
@@ -596,17 +643,18 @@ loadSurveyAdjustments <- function(survey_adj_filename) {
   adj_data <-
     read_csv(survey_adj_filename, col_types = cols(.default = "c")) %>%
     mutate(did_not_fish = str_to_lower(did_not_fish)) %>%
-    mutate(did_not_fish = case_when("yes" == did_not_fish ~ TRUE,
-                                    "no" == did_not_fish ~ FALSE,
-                                    TRUE ~ NA)) %>%
+    mutate(
+      did_not_fish = case_when(
+        "yes" == did_not_fish ~ TRUE,
+        "no" == did_not_fish ~ FALSE,
+        TRUE ~ NA
+      )
+    ) %>%
     select_all(str_to_lower) %>%
     select(-starts_with("...")) #Remove empty columns in adj file
 
-
   id_col_name <-
-    if_else("surveykey" %in% colnames(adj_data),
-            "surveykey",
-            "licence_id") %>%
+    if_else("surveykey" %in% colnames(adj_data), "surveykey", "licence_id") %>%
     sym()
   #Identify if and licence IDs have mixed fishing/did not fish records
   mix_dnf <-
@@ -620,9 +668,11 @@ loadSurveyAdjustments <- function(survey_adj_filename) {
       pull(mix_dnf, !!id_col_name) %>%
       paste0(collapse = ",")
 
-    error_msg <- glue("Can not load survey adjustment file because the following licence IDs have a mix of fishing and did not fish:\n",
-                      mix_dnf_lic_text,
-                      "\n")
+    error_msg <- glue(
+      "Can not load survey adjustment file because the following licence IDs have a mix of fishing and did not fish:\n",
+      mix_dnf_lic_text,
+      "\n"
+    )
     stop(error_msg)
   }
 
@@ -631,18 +681,24 @@ loadSurveyAdjustments <- function(survey_adj_filename) {
   mix_na <-
     adj_data %>%
     group_by(!!id_col_name) %>%
-    summarize_at(catch_col_names, function(.) {all(is.na(.)) | all(!is.na(.))}) %>%
+    summarize_at(catch_col_names, function(.) {
+      all(is.na(.)) | all(!is.na(.))
+    }) %>%
     ungroup() %>%
     gather(col_name, status, -!!id_col_name) %>%
     filter(status == FALSE) %>%
     select(-status)
 
   if (nrow(mix_na) > 0) {
-    mix_na_lic_text <- str_c(pull(mix_na, !!id_col_name),
-                             pull(mix_na, col_name),
-                             sep=",",
-                             collapse="\n")
-    error_msg <- glue("Can not load survey adjustment file because the following licence IDs have a mix of NA and values for particular catch columns:\n{mix_na_lic_text}\n")
+    mix_na_lic_text <- str_c(
+      pull(mix_na, !!id_col_name),
+      pull(mix_na, col_name),
+      sep = ",",
+      collapse = "\n"
+    )
+    error_msg <- glue(
+      "Can not load survey adjustment file because the following licence IDs have a mix of NA and values for particular catch columns:\n{mix_na_lic_text}\n"
+    )
     stop(error_msg)
   }
 
@@ -680,10 +736,12 @@ subsetLicences <- function(licence_df, start_survey_date, end_survey_date) {
     #the term licence mid point halfway between start and end date must be between survey dates
     term_licence_df <-
       licence_df %>%
-      mutate(mid_date = start_date + trunc((end_date - start_date)/2L)) %>%
-      filter(licence_type %in% LicTypeTerm,
-             mid_date >= start_survey_date,
-             mid_date <= end_survey_date) %>%
+      mutate(mid_date = start_date + trunc((end_date - start_date) / 2L)) %>%
+      filter(
+        licence_type %in% LicTypeTerm,
+        mid_date >= start_survey_date,
+        mid_date <= end_survey_date
+      ) %>%
       mutate(mid_date = NULL)
   } else {
     term_licence_df <-
@@ -712,17 +770,23 @@ subsetLicences <- function(licence_df, start_survey_date, end_survey_date) {
 #'
 #' @importFrom dplyr contains n_distinct bind_cols rename
 #'
-loadVendorSalesData <- function(vendor_sales_filename,
-                                survey_month,
-                                annual_expire_date) {
+loadVendorSalesData <- function(
+  vendor_sales_filename,
+  survey_month,
+  annual_expire_date
+) {
   if (survey_month %notin% month.name) {
-    stop(glue("Invalid survey month {survey.month} provided for loading the vendor sales file."))
+    stop(glue(
+      "Invalid survey month {survey.month} provided for loading the vendor sales file."
+    ))
   }
 
   survey_month_id <- which(month.name == survey_month)
 
   if (length(vendor_sales_filename) == 0) {
-    stop(glue("No vendor sales filename defined in the year configuration file."))
+    stop(glue(
+      "No vendor sales filename defined in the year configuration file."
+    ))
   }
 
   if (fs::file_exists(vendor_sales_filename) == FALSE) {
@@ -731,26 +795,36 @@ loadVendorSalesData <- function(vendor_sales_filename,
 
   vendor_data <-
     read_csv(vendor_sales_filename) %>%
-    rename(resident_status = resident.status,
-           licence_type = licence.type,
-           age_category = age.category)
+    rename(
+      resident_status = resident.status,
+      licence_type = licence.type,
+      age_category = age.category
+    )
 
-  validateValueDomain(vendor_data$resident_status,
-                      ResStatusValid,
-                      "The following resident status values in the vendor sales file are invalid:\n\n%s\n\n")
+  validateValueDomain(
+    vendor_data$resident_status,
+    ResStatusValid,
+    "The following resident status values in the vendor sales file are invalid:\n\n%s\n\n"
+  )
 
-  validateValueDomain(vendor_data$licence_type,
-                      LicTypeValid,
-                      "The following licence types in the vendor sales file are invalid:\n\n%s\n\n")
+  validateValueDomain(
+    vendor_data$licence_type,
+    LicTypeValid,
+    "The following licence types in the vendor sales file are invalid:\n\n%s\n\n"
+  )
 
-  validateValueDomain(vendor_data$age_category,
-                      AgeCatValid,
-                      "The following age categories in the vendor sales file are invalid:\n\n%s\n\n")
+  validateValueDomain(
+    vendor_data$age_category,
+    AgeCatValid,
+    "The following age categories in the vendor sales file are invalid:\n\n%s\n\n"
+  )
 
   vendor_months <- names(vendor_data)[4:ncol(vendor_data)]
-  validateValueDomain(vendor_months,
-                      month.name,
-                      "The following month columns in the vendor sales file are invalid:\n\n%s\n\n")
+  validateValueDomain(
+    vendor_months,
+    month.name,
+    "The following month columns in the vendor sales file are invalid:\n\n%s\n\n"
+  )
 
   if (n_distinct(vendor_months) != 12) {
     stop("All 12 months must be provided in the vendor sales file.")
@@ -762,11 +836,14 @@ loadVendorSalesData <- function(vendor_sales_filename,
     before_month_total <- rep(0, nrow(vendor_data))
   } else {
     #organize months into the sequence for licence year
-    annual_months <- c(month.name[start_month_id:12], month.name[1:start_month_id - 1])
+    annual_months <- c(
+      month.name[start_month_id:12],
+      month.name[1:start_month_id - 1]
+    )
     #subset months to those that are before the current month
     before_months <- annual_months[1:which(survey_month == annual_months) - 1]
 
-    before_month_values <- vendor_data[,names(vendor_data) %in% before_months]
+    before_month_values <- vendor_data[, names(vendor_data) %in% before_months]
     before_month_total <- 0
     if (is.vector(before_month_values)) {
       before_month_total <- sum(before_month_values, na.rm = TRUE)
@@ -781,15 +858,18 @@ loadVendorSalesData <- function(vendor_sales_filename,
 
   colnames(month_total) <- "month_total"
 
-  if (sum(month_total, na.rm = TRUE) == 0 && as.integer(format(annual_expire_date, "%Y")) < 2015) {
-    stop("No vendor sales provided for the survey month.  You must provide vendor sales for the month to analyze survey results.")
+  if (
+    sum(month_total, na.rm = TRUE) == 0 &&
+      as.integer(format(annual_expire_date, "%Y")) < 2015
+  ) {
+    stop(
+      "No vendor sales provided for the survey month.  You must provide vendor sales for the month to analyze survey results."
+    )
   }
 
   vendor_summary <-
     vendor_data %>%
-    select(resident_status,
-           licence_type,
-           age_category) %>%
+    select(resident_status, licence_type, age_category) %>%
     mutate(before_month_total = before_month_total) %>%
     bind_cols(month_total)
 
@@ -813,13 +893,9 @@ loadVendorSalesData <- function(vendor_sales_filename,
 #' @importFrom lubridate dmy
 #' @importFrom stringr str_sub
 #'
-loadLicenceFile <- function(licence_filename,
-                            lic_start_date,
-                            lic_end_date) {
+loadLicenceFile <- function(licence_filename, lic_start_date, lic_end_date) {
   elic_data <-
-    loadNrlsLicenceFile(licence_filename,
-                        lic_start_date,
-                        lic_end_date)
+    loadNrlsLicenceFile(licence_filename, lic_start_date, lic_end_date)
 
   return(elic_data)
 }
