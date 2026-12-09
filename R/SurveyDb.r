@@ -192,10 +192,17 @@ loadSurveyResults <- function(
           "WARNING-The specified adjustment file does not exist: {survey_adj_filename}"
         )
       } else {
-        #Adjustments provided, so apply...
+        #Adjustments provided
         adjust <-
-          loadSurveyAdjustments(survey_adj_filename) %>%
+          loadSurveyAdjustments(survey_adj_filename) |>
           convertColTypes(survey_results)
+
+        # Restore additional fields for PRA surveys
+        if (survey_start_date >= PraStartDate) {
+          survey_raw <- haven::read_spss(survey_result_filename)
+
+          adjust <- restoreAdjustmentFields(adjust, survey_raw)
+        }
 
         adjust_lic_ids <-
           adjust %>%
@@ -898,4 +905,88 @@ loadLicenceFile <- function(licence_filename, lic_start_date, lic_end_date) {
     loadNrlsLicenceFile(licence_filename, lic_start_date, lic_end_date)
 
   return(elic_data)
+}
+
+
+#' Restore Additional Adjustment Fields
+#'
+#' Recover missing spatial coordinates and Halibut lengths from
+#' the original survey data while preserving existing adjustment values.
+#'
+#' Records are matched by survey key, fishing date, area and method.
+#' Existing non-missing adjustment values, including zeros, take priority.
+#'
+#' @param adjust A data frame containing survey adjustments.
+#' @param survey_raw A data frame containing original survey responses.
+#' @return A data frame containing the updated survey adjustments.
+#'
+restoreAdjustmentFields <- function(adjust, survey_raw) {
+  if (is.null(adjust) || nrow(adjust) == 0L) {
+    return(adjust)
+  }
+
+  survey_raw <- dplyr::rename_with(survey_raw, tolower)
+
+  join_cols <- c("surveykey", "datefished", "area", "method")
+
+  extra_cols <- grep(
+    "latitude|longitude|^halibutlength",
+    names(survey_raw),
+    value = TRUE
+  )
+
+  # No additional fields available in the original survey
+  if (length(extra_cols) == 0L) {
+    return(adjust)
+  }
+
+  # Check that matching columns are available
+  if (
+    !all(join_cols %in% names(survey_raw)) ||
+      !all(join_cols %in% names(adjust))
+  ) {
+    addLogMessages(
+      "WARNING: Cannot restore additional adjustment fields: missing matching columns."
+    )
+
+    return(adjust)
+  }
+
+  extra_data <- survey_raw |>
+    dplyr::select(dplyr::all_of(c(join_cols, extra_cols))) |>
+    dplyr::mutate(datefished = as.Date(datefished)) |>
+    dplyr::semi_join(
+      adjust,
+      by = join_cols,
+      na_matches = "never"
+    )
+
+  adjust <- adjust |>
+    dplyr::left_join(
+      extra_data |>
+        dplyr::rename_with(
+          ~ paste0(.x, "_raw"),
+          dplyr::all_of(extra_cols)
+        ),
+      by = join_cols,
+      relationship = "many-to-one",
+      na_matches = "never"
+    )
+
+  for (col in extra_cols) {
+    raw_col <- paste0(col, "_raw")
+
+    if (col %in% names(adjust)) {
+      adjust[[col]] <- dplyr::coalesce(
+        dplyr::na_if(as.character(adjust[[col]]), ""),
+        dplyr::na_if(as.character(adjust[[raw_col]]), "")
+      )
+    } else {
+      adjust[[col]] <- adjust[[raw_col]]
+    }
+
+    adjust[[raw_col]] <- NULL
+  }
+
+  return(adjust)
 }
